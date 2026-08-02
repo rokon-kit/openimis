@@ -1,0 +1,10 @@
+{
+  "Username": "Nom d'utilisateur",
+  "Password": "Mot de passe",
+  "LOG IN": "CONNEXION",
+  "core.User": "Utilisateur",
+  "core.home": "Accueil",
+  "core.profile": "Profil",
+  "core.logout": "Déconnexion",
+  "core.login": "Connexion"
+}
