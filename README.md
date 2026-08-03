@@ -40,10 +40,25 @@ git pull
 docker compose up -d --build
 ```
 
-### Bootstrap an admin account
+### Bootstrap an admin account (required after first start)
 
-The demo database includes a superuser `admin` (InteractiveUser `Admin`,
-linked role: IMIS Administrator). To set/change its password:
+The demo database's `admin` user uses a legacy password format and **cannot be
+used to log in** until you set a new password. On every fresh install run the
+following once (it creates a working `admin` account with role IMIS
+Administrator):
+
+```bash
+docker exec openimis-backend python manage.py shell -c "
+from core.models import InteractiveUser
+iu = InteractiveUser.objects.get(id=1)
+iu.set_password('Admin@1234')
+iu.save()
+"
+```
+
+Then log in at <https://localhost> with **`admin` / `Admin@1234`**.
+
+To change the password later:
 
 ```bash
 docker exec openimis-backend python manage.py shell -c "
