@@ -1,0 +1,14 @@
+**/.venv
+**/venv
+**/__pycache__
+**/*.log
+**/*.log.*
+**/.env
+db-queries.log
+debug.log
+openIMIS/staticfiles
+openIMIS/file_storage
+.git
+.github
+docs
+features

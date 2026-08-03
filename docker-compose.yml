@@ -1,0 +1,120 @@
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: openIMIS.settings
+  DB_DEFAULT: postgresql
+  PSQL_DB_ENGINE: django.db.backends.postgresql
+  PSQL_DB_HOST: db
+  PSQL_DB_PORT: "5432"
+  PSQL_DB_NAME: ${PSQL_DB_NAME}
+  PSQL_DB_USER: ${PSQL_DB_USER}
+  PSQL_DB_PASSWORD: ${PSQL_DB_PASSWORD}
+  DB_NAME: ${PSQL_DB_NAME}
+  DB_TEST_NAME: ${PSQL_DB_NAME}
+  SITE_ROOT: api
+  SITE_URL: ${SITE_URL}
+  MODE: ${MODE}
+  DJANGO_MIGRATE: "True"
+  OPENSEARCH_HOSTS: opensearch:9200
+  OPENSEARCH_ADMIN: ${OPENSEARCH_ADMIN}
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD}
+  LOGIN_LOCKOUT_FAILURE_LIMIT: ${LOGIN_LOCKOUT_FAILURE_LIMIT}
+  LOGIN_LOCKOUT_COOLOFF_TIME: ${LOGIN_LOCKOUT_COOLOFF_TIME}
+  PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH}
+  PASSWORD_UPPERCASE: ${PASSWORD_UPPERCASE}
+  PASSWORD_LOWERCASE: ${PASSWORD_LOWERCASE}
+  PASSWORD_DIGITS: ${PASSWORD_DIGITS}
+  PASSWORD_SYMBOLS: ${PASSWORD_SYMBOLS}
+  PASSWORD_SPACES: ${PASSWORD_SPACES}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+  RATELIMIT_CACHE: default
+  RATELIMIT_KEY: ip
+  RATELIMIT_RATE: "150/m"
+  RATELIMIT_METHOD: ALL
+  RATELIMIT_GROUP: graphql
+  RATELIMIT_SKIP_TIMEOUT: "False"
+  DATA_UPLOAD_MAX_MEMORY_SIZE: "12582912"
+  ASYNC: "False"
+
+services:
+  db:
+    build:
+      context: ./database_postgresql
+      target: demo
+    image: openimis-db:local
+    container_name: ${PROJECT_NAME:-openimis}-db
+    environment:
+      POSTGRES_USER: ${PSQL_DB_USER}
+      POSTGRES_PASSWORD: ${PSQL_DB_PASSWORD}
+      POSTGRES_DB: ${PSQL_DB_NAME}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${PSQL_DB_USER} -d $${PSQL_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  opensearch:
+    image: opensearchproject/opensearch:2.11.1
+    container_name: ${PROJECT_NAME:-openimis}-opensearch
+    environment:
+      - discovery.type=single-node
+      - plugins.security.disabled=true
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_PASSWORD}
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    restart: unless-stopped
+
+  backend-init:
+    build:
+      context: ./openimis-be_py
+    image: openimis-be:local
+    container_name: ${PROJECT_NAME:-openimis}-backend-init
+    environment: *backend-env
+    command: ["init"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    image: openimis-be:local
+    container_name: ${PROJECT_NAME:-openimis}-backend
+    environment: *backend-env
+    command: ["start_wsgi"]
+    depends_on:
+      backend-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./openimis-fe_js
+    image: openimis-fe:local
+    container_name: ${PROJECT_NAME:-openimis}-frontend
+    environment:
+      NEW_OPENIMIS_HOST: ${NEW_OPENIMIS_HOST}
+      PUBLIC_URL: front
+      REACT_APP_API_URL: api
+      ROOT_MOBILEAPI: rest
+      OPENSEARCH_PROXY_ROOT: opensearch
+      OPENSEARCH_BASIC_TOKEN: ${OPENSEARCH_BASIC_TOKEN}
+      DATA_UPLOAD_MAX_MEMORY_SIZE: "12582912"
+      FORCE_RELOAD: ""
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  opensearch-data:
